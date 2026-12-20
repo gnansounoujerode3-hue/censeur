@@ -1,34 +1,35 @@
-# LycéoSmart — Documentation du projet (matériel et fonctionnement)
+# LycéoSmart — Documentation actualisée
 
-Système intelligent de gestion et de sécurisation du censorat pour les lycées béninois :
-pointage **biométrique et RFID**, suivi des présences **en temps réel**, **surveillance
-caméra** des passages pendant les cours et **alertes automatiques** (email ou SMS) aux parents.
+**Version de l’architecture :** pointage RFID en classe et caméra réseau TP-Link au portail. Les empreintes digitales et l’ESP32-CAM ne font plus partie du système.
 
-> Remarque : l'archive du projet ne contenait aucune image. Les photos ci-dessous sont
-> des photos d'illustration des composants utilisés (trouvées sur le web). Le schéma
-> d'architecture a été généré par IA à partir du code.
+## 1. Présentation
 
-![Architecture](images/architecture.png)
+LycéoSmart est une plateforme web de gestion du censorat pour les lycées béninois. Elle centralise les élèves, le personnel, les présences, les alertes aux parents, les emplois du temps et les rapports. L’interface de surveillance de LycéoSmart remplace l’application de consultation de la caméra pour les usages prévus par le projet.
 
----
+### Architecture retenue
 
-## 1. Les équipements
+```text
+Lecteurs RFID dans les classes ──HTTP / MQTT──▶ API LycéoSmart
+                                                    ├─ suivi des présences en temps réel
+                                                    ├─ alertes et rapports
+                                                    └─ espaces Censeur / Enseignant / Parent
 
-### 1.1 ESP32 DevKit : le cerveau de la borne
-![ESP32](images/esp32.png)
+Caméra TP-Link TL-IPC633-A4 au portail ──RTSP──▶ FFmpeg (backend)
+                                                    └─ direct et historique dans LycéoSmart
+```
 
-- Microcontrôleur double cœur à 240 MHz, avec **Wi-Fi** et Bluetooth intégrés.
-- Il lit le badge RFID et l'empreinte, pilote les LED et le buzzer, puis envoie le
-  pointage au serveur par Wi-Fi (**HTTP** avec la clé `X-Device-Key`, ou **MQTT**
-  sur le topic `lyceosmart/pointage`).
-- Alimentation par USB (5 V). Programmation avec l'Arduino IDE (pilote CP210x/CH340).
+- **Dans les classes :** lecture du badge RFID, puis transmission de l’UID à l’API.
+- **Au portail :** caméra IP TP-Link **TL-IPC633-A4**, reliée au serveur par le flux réseau de la caméra. Le flux vidéo est relayé par le backend, puis affiché dans la page Surveillance.
+- **Empreintes digitales :** non utilisées.
+- **ESP32-CAM :** non utilisé.
 
-### 1.2 Lecteur RFID RC522, avec cartes et badges
-![RC522](images/rc522.jpg)
+## 2. Matériel
 
-- Lecteur de badges **13,56 MHz (MIFARE)**. Chaque élève ou membre du personnel possède
-  un badge dont l'UID (par ex. `A1B2C3D4`) est enregistré en base.
-- Communication **SPI**. ⚠️ Alimentation en **3,3 V uniquement** (le 5 V le détruit).
+### 2.1 Borne de pointage RFID en classe
+
+![Lecteur RC522](images/rc522.jpg)
+
+Une borne peut utiliser un ESP32 et un lecteur RC522. Le badge RFID identifie la personne ; le serveur enregistre le pointage et calcule le statut (présent ou en retard).
 
 | RC522 | ESP32 |
 |---|---|
@@ -40,102 +41,77 @@ caméra** des passages pendant les cours et **alertes automatiques** (email ou S
 | 3.3V | 3V3 |
 | GND | GND |
 
-### 1.3 Capteur d'empreintes digitales FPM10A / AS608
-![FPM10A](images/fpm10a.jpg)
+Le RC522 doit être alimenté en **3,3 V**. Chaque élève ou membre du personnel possède un badge dont l’UID est enregistré dans LycéoSmart.
 
-- Capteur optique qui **enregistre et compare les empreintes** en interne (jusqu'à
-  environ 160 modèles d'empreintes). Il confirme que le porteur du badge en est bien le propriétaire (pas de
-  pointage par un camarade).
-- Communication **UART à 57600 bauds**. Alimentation en 3,3 V.
+![Carte ESP32](images/esp32.png)
 
-| FPM10A | ESP32 |
-|---|---|
-| V (rouge) | 3V3 |
-| G (noir) | GND |
-| TX | GPIO 16 (RX2) |
-| RX | GPIO 17 (TX2) |
+La borne transmet le pointage au serveur par HTTP ou MQTT. Les firmwares RFID de référence sont documentés dans [`lyceosmart/firmware/README.md`](../lyceosmart/firmware/README.md).
 
-### 1.4 LED verte, LED rouge et buzzer : le retour à l'utilisateur
-![LED](images/leds.jpg)
+### 2.2 Caméra de surveillance du portail
 
-- **LED verte (GPIO 25)** : pointage accepté.
-- **LED rouge (GPIO 26)** : badge inconnu, empreinte refusée ou erreur.
-- **Buzzer (GPIO 27)** : un bip court signale un succès, des bips longs ou répétés signalent un échec.
-- Chaque LED se branche avec une résistance d'environ 220 Ω en série.
+- **Modèle communiqué : TP-Link TL-IPC633-A4.**
+- La caméra surveille le portail et fournit le flux vidéo au serveur.
+- Le serveur et la caméra doivent être sur le même réseau local, ou reliés par une liaison réseau privée correctement sécurisée.
+- Le backend utilise **FFmpeg** pour convertir le flux réseau en images consultables dans le navigateur.
+- L’URL RTSP, le nom d’utilisateur et le mot de passe sont des secrets du backend ; ils ne doivent jamais être inclus dans le frontend, les captures d’écran, le dépôt Git ou les messages.
 
-### 1.5 ESP32-CAM AI-Thinker (caméra OV2640) : surveillance des portes
-![ESP32-CAM](images/esp32cam.jpg)
+Le chemin exact du flux RTSP doit être vérifié dans la configuration du modèle et du firmware installés. Le navigateur ne se connecte pas directement à la caméra.
 
-- Module **séparé** de la borne, installé au-dessus d'une porte (un module par porte).
-- **Pendant les heures de cours seulement** (`COURS_PLAGES`, `COURS_JOURS`), il détecte
-  le mouvement en comparant les images successives, prend une **rafale de 6 photos** et l'envoie
-  au serveur. Le serveur en fait un **GIF animé** visible dans le menu *Surveillance*,
-  ce qui permet de repérer les élèves qui s'échappent.
-- Il demande une **alimentation 5 V solide**.
+## 3. Fonctionnement de la plateforme
 
-### 1.6 Adaptateur FTDI USB-TTL (outil de programmation)
-![FTDI](images/ftdi.webp)
+### 3.1 Pointage RFID en classe
 
-- Sert uniquement à **programmer l'ESP32-CAM**, qui n'a pas de port USB.
-- Câblage : 5V→5V, GND→GND, TX→U0R, RX→U0T, et **GPIO0 relié à GND pendant le
-  téléversement** (le retirer ensuite, puis appuyer sur RESET).
+1. L’élève ou l’employé présente son badge au lecteur de la classe.
+2. Le lecteur transmet l’UID au backend par HTTP ou MQTT.
+3. Le serveur associe l’UID à la personne et crée une présence.
+4. Une arrivée après l’heure limite définie dans les paramètres est marquée **RETARD**.
+5. Le pointage est diffusé en temps réel sur les tableaux de bord et peut déclencher les alertes configurées.
 
-### 1.7 Partie informatique
+### 3.2 Surveillance du portail
+
+1. Le backend se connecte au flux RTSP de la TP-Link TL-IPC633-A4.
+2. Le backend FFmpeg relaie le flux dans la page **Surveillance** accessible au personnel autorisé.
+3. Depuis la plateforme, un utilisateur autorisé peut enregistrer une image fixe dans l’historique et consulter ou supprimer les images enregistrées.
+
+La capture automatique d’une photo pour **chaque personne qui entre** n’est pas encore garantie par la version actuelle : elle nécessite que le mode d’événement/mouvement de la caméra soit accessible et puisse être relié au backend. Cette intégration devra être testée sur le réseau et le firmware réels avant d’être considérée comme opérationnelle.
+
+### 3.3 Rôles
+
+- **Censeur :** tableau de bord, élèves, personnel, présences, emplois du temps, alertes, rapports, points d’accès et surveillance du portail.
+- **Enseignant :** cours, classes, cahier de texte et emploi du temps.
+- **Parent :** suivi de l’enfant, présences et alertes reçues.
+
+## 4. Configuration du flux caméra
+
+1. Activer/configurer le flux RTSP dans les réglages de la caméra et créer un compte caméra dédié, avec les droits minimum nécessaires.
+2. Vérifier que le serveur peut joindre l’adresse IP de la caméra et que FFmpeg est installé.
+3. Dans l’environnement du serveur, définir :
+
+```env
+TP_LINK_CAMERA_RTSP_URL=rtsp://utilisateur:mot_de_passe@ADRESSE_IP/chemin_du_flux
+FFMPEG_PATH=ffmpeg
+MEDIA_DIR=./media
+```
+
+Le chemin RTSP ci-dessus est un **exemple de format**, pas une URL confirmée pour ce modèle. Ne partagez pas le mot de passe de la caméra dans le dépôt ou dans une conversation.
+
+Avec Docker Compose, configurez `TP_LINK_CAMERA_RTSP_URL` dans le fichier d’environnement de déploiement et conservez le volume `media_data` afin de préserver l’historique.
+
+## 5. Logiciels
+
 | Élément | Rôle |
 |---|---|
-| Serveur (PC ou VPS) avec Node.js 20 / Express | API, logique de pointage, alertes, rapports PDF/Excel |
-| Base SQLite (développement) / PostgreSQL (production) | 12 tables : élèves, personnel, présences, alertes… |
-| Broker MQTT (Mosquitto), optionnel | Reçoit les messages des bornes |
-| Interface web React | Tableaux de bord Censeur, Enseignant et Parent |
-| Caddy + Docker, Prometheus + Grafana | HTTPS, déploiement, supervision |
+| Frontend React / Vite | Interface Censeur, Enseignant, Parent et surveillance |
+| Backend Node.js / Express | Authentification, API, logique de présence et relais caméra |
+| SQLite / PostgreSQL | Données de l’établissement |
+| FFmpeg | Relais RTSP vers l’interface web |
+| Lecteurs RFID | Pointage dans les classes |
+| Caméra TP-Link TL-IPC633-A4 | Surveillance du portail |
 
----
+## 6. Confidentialité et sécurité
 
-## 2. Fonctionnement
-
-### 2.1 Pointage à l'entrée
-1. L'élève **présente son badge** au RC522, et l'ESP32 lit l'UID.
-2. La borne demande l'**empreinte digitale**, que le FPM10A compare au modèle enregistré.
-3. Si tout est valide, l'ESP32 envoie au serveur :
-   `{ "badgeUid": "A1B2C3D4", "pointAccesId": "1", "type": "ARRIVEE", "biometrie": true }`
-4. Le serveur **identifie la personne** (élève ou personnel) et fixe le statut :
-   **RETARD** si l'arrivée est postérieure à l'heure limite (`07:45` par défaut), sinon **PRÉSENT**.
-5. La présence est enregistrée, puis **diffusée instantanément** (WebSocket) sur le
-   tableau de bord du censeur (étiquette « LIVE »).
-6. La borne répond par la **LED verte et un bip**, ou par la **LED rouge** en cas de refus.
-
-### 2.2 Enrôlement
-Le censeur lance l'enrôlement depuis la page *Enrôlement*. La borne associe alors un
-nouveau badge et l'empreinte de l'élève à sa fiche (firmware `09_borne_enrolement_auto`).
-
-### 2.3 Surveillance
-L'ESP32-CAM interroge le serveur toutes les 2 secondes pour savoir si l'on est en heures de cours.
-Si c'est le cas et qu'elle détecte un mouvement, elle envoie une rafale de photos. Le serveur crée le GIF et une alerte en temps réel.
-
-### 2.4 Alertes aux parents
-Quand un élève dépasse le **seuil d'absences**, le moteur d'alertes envoie automatiquement
-un **email et/ou un SMS** au parent. Le parent peut aussi suivre les présences dans son espace.
-
-### 2.5 Les rôles
-- **Censeur** : tableau de bord, élèves, personnel, présences, emplois du temps, alertes,
-  rapports PDF/Excel, points d'accès, surveillance, comptes.
-- **Enseignant** : cours du jour, classes, cahier de texte, emploi du temps.
-- **Parent** : suivi de l'enfant, présences, alertes reçues.
-
-### 2.6 Tester sans matériel
-`cd server && npm run simulateur` simule des passages de badges.
-
----
-
-## 3. Liste du matériel (par borne)
-| Qté | Composant |
-|---|---|
-| 1 | ESP32 DevKit V1 + câble USB de données |
-| 1 | Lecteur RFID RC522 + badges/cartes MIFARE (1 par personne) |
-| 1 | Capteur d'empreintes FPM10A / AS608 |
-| 1 + 1 | LED verte et LED rouge, avec 2 résistances de 220 Ω |
-| 1 | Buzzer actif |
-| — | Plaque d'essai et fils Dupont |
-| 1 par porte | ESP32-CAM AI-Thinker + alimentation 5 V 2 A |
-| 1 | Adaptateur FTDI USB-TTL (programmation) |
-| 1 | Serveur (PC / Raspberry Pi / VPS) + réseau Wi-Fi |
+- Limiter la surveillance aux personnes habilitées et protéger les comptes par authentification.
+- Garder les secrets caméra uniquement dans l’environnement privé du serveur.
+- Définir une durée de conservation appropriée pour les photos et contrôler les suppressions.
+- Informer les personnes concernées de la présence de la caméra et appliquer les règles locales de protection des données.
+- Les anciennes bases peuvent encore contenir une table biométrique héritée ; la nouvelle version n’y enregistre aucune donnée et n’expose plus d’API biométrique. Sauvegarder la base avant toute opération de nettoyage.

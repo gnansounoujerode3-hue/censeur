@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LycéoSmart — Architecture actuelle</title>
+  <style>
+    :root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#102a32;background:#f4f8f7;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}body{margin:0}header{background:linear-gradient(130deg,#064e3b,#0f766e);color:#fff;padding:56px 24px}
+    main{max-width:1000px;margin:auto;padding:28px 20px 64px}.wrap{max-width:1000px;margin:auto}.eyebrow{text-transform:uppercase;letter-spacing:.15em;font-size:12px;font-weight:700;color:#a7f3d0}
+    h1{font-size:clamp(34px,6vw,54px);margin:10px 0}header p{max-width:700px;line-height:1.65;color:#d1fae5;font-size:17px}
+    h2{font-size:22px;margin:34px 0 14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{background:#fff;border:1px solid #dbe7e3;border-radius:18px;padding:22px;box-shadow:0 5px 20px #0f4c3a0b}
+    .card h3{margin:0 0 8px;color:#047857}.card p,.card li{line-height:1.65;color:#52656a}.tag{display:inline-block;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700;margin:4px 4px 0 0}
+    pre{background:#102a32;color:#d7f4e6;border-radius:14px;padding:18px;overflow:auto;font-size:13px;line-height:1.5}.notice{background:#fff7ed;border-color:#fed7aa}.notice h3{color:#9a3412}.notice p{color:#7c2d12}.foot{margin-top:42px;text-align:center;font-size:13px;color:#84979b}
+    @media(max-width:680px){.grid{grid-template-columns:1fr}header{padding:42px 20px}}
+  </style>
+</head>
+<body>
+<header><div class="wrap"><div class="eyebrow">Gestion scolaire · Bénin</div><h1>LycéoSmart</h1><p>Pointage RFID dans les classes, suivi scolaire et surveillance du portail par caméra TP-Link. La plateforme LycéoSmart remplace l’application de consultation de la caméra pour les fonctions prévues au projet.</p><span class="tag">RFID en classe</span><span class="tag">TP-Link TL-IPC633-A4 au portail</span><span class="tag">Sans empreinte digitale</span><span class="tag">Sans ESP32-CAM</span></div></header>
+<main>
+  <h2>Architecture</h2>
+  <div class="grid">
+    <section class="card"><h3>Pointage RFID en classe</h3><p>Les badges sont lus par des lecteurs RFID. L’UID est transmis au backend via HTTP ou MQTT, associé à l’élève ou au membre du personnel, puis enregistré comme présence.</p><ul><li>Présences en temps réel</li><li>Calcul des retards</li><li>Alertes aux parents et rapports</li></ul></section>
+    <section class="card"><h3>Surveillance du portail</h3><p>Le flux réseau de la TP-Link TL-IPC633-A4 est transmis au backend LycéoSmart. FFmpeg le relaie dans l’espace Surveillance, réservé au censeur et à l’administrateur.</p><ul><li>Vue caméra en direct</li><li>Enregistrement manuel d’une image</li><li>Historique et suppression des captures</li></ul></section>
+  </div>
+  <h2>Relais vidéo</h2>
+  <div class="card"><pre>Caméra TP-Link TL-IPC633-A4 ──RTSP──▶ Backend + FFmpeg ──▶ LycéoSmart
+Lecteurs RFID en classe ──HTTP / MQTT──▶ API ──▶ Présences / alertes / tableaux de bord</pre><p>Le serveur doit pouvoir joindre la caméra sur le réseau. Son URL RTSP et ses identifiants restent dans la configuration privée du backend, jamais dans le frontend.</p></div>
+  <h2>Plateforme scolaire</h2>
+  <div class="grid"><section class="card"><h3>Censeur</h3><p>Gestion des élèves et du personnel, présences, emplois du temps, alertes, rapports, points d’accès et surveillance du portail.</p></section><section class="card"><h3>Enseignant et parent</h3><p>Les enseignants consultent classes, emploi du temps et cahier de texte. Les parents suivent les présences et les alertes de leur enfant.</p></section></div>
+  <h2>Pré-requis de la caméra</h2>
+  <div class="card"><p>Configurer l’URL RTSP côté serveur dans <code>TP_LINK_CAMERA_RTSP_URL</code>, installer FFmpeg et vérifier que la caméra est accessible depuis le réseau du backend. Le chemin RTSP exact doit être confirmé sur l’équipement installé.</p></div>
+  <h2>À valider avant la mise en service</h2>
+  <div class="card notice"><h3>Capture automatique à chaque entrée</h3><p>La version actuelle affiche le direct et permet d’enregistrer une image depuis la plateforme. La capture automatique pour chaque personne qui entre dépend de l’accès aux événements ou à la détection de mouvement de la caméra ; ce mécanisme devra être confirmé et testé sur l’appareil réel.</p></div>
+  <div class="foot">LycéoSmart · Architecture actualisée</div>
+</main>
+</body>
+</html>

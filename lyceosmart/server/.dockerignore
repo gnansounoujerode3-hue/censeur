@@ -1,0 +1,11 @@
+node_modules
+npm-debug.log
+data.sqlite
+data.sqlite-shm
+data.sqlite-wal
+.env
+.env.*
+!.env.example
+test
+*.md
+media

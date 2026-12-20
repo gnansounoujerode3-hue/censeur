@@ -1,0 +1,114 @@
+# Déploiement complet LycéoSmart : base, API, front, reverse proxy HTTPS, monitoring.
+# Usage : cp .env.deploy.example .env.deploy && docker compose --env-file .env.deploy up -d --build
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PGUSER:-lyceo}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-changeme}
+      POSTGRES_DB: ${PGDATABASE:-lyceosmart}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-lyceo} -d ${PGDATABASE:-lyceosmart}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+
+  backend:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DB_CLIENT: postgres
+      DATABASE_URL: postgresql://${PGUSER:-lyceo}:${PGPASSWORD:-changeme}@db:5432/${PGDATABASE:-lyceosmart}
+      CLIENT_ORIGIN: https://${DOMAIN:-localhost}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      COOKIE_SECURE: "true"
+      DEVICE_API_KEY: ${DEVICE_API_KEY}
+      ABSENCE_SEUILS: ${ABSENCE_SEUILS:-3,6,10}
+      ALERTE_CANAL: ${ALERTE_CANAL:-BOTH}
+      POINTAGE_HEURE_LIMITE: ${POINTAGE_HEURE_LIMITE:-07:45}
+      # URL RTSP privée de la caméra du portail, uniquement côté serveur.
+      TP_LINK_CAMERA_RTSP_URL: ${TP_LINK_CAMERA_RTSP_URL:-}
+      FFMPEG_PATH: ffmpeg
+      MEDIA_DIR: /data/media
+      # Email / SMS / MQTT : renseigner si utilisés
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-LycéoSmart <no-reply@example.com>}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
+      MQTT_URL: ${MQTT_URL:-}
+    volumes:
+      - media_data:/data/media
+    networks: [internal]
+    # Pas de port exposé : tout passe par le reverse proxy.
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [backend, frontend]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+
+  # ---- Monitoring ----
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prom_data:/prometheus
+    networks: [internal]
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"   # Tableau de bord Grafana (à restreindre/proxifier en prod)
+    networks: [internal]
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:
+  prom_data:
+  grafana_data:
+  media_data:
+
+networks:
+  internal:

@@ -1,0 +1,10 @@
+node_modules
+dist
+.git
+server
+firmware
+.env
+.env.*
+!.env.example
+*.md
+coverage

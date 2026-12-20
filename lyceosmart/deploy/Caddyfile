@@ -1,0 +1,33 @@
+# Reverse proxy LycéoSmart avec HTTPS automatique (Let's Encrypt).
+#
+# Définissez le domaine via la variable d'environnement DOMAIN.
+# En local, utilisez DOMAIN=localhost (Caddy génère un certificat interne).
+
+{
+	# Email pour Let's Encrypt (notifications d'expiration).
+	email {$ACME_EMAIL:admin@example.com}
+}
+
+{$DOMAIN:localhost} {
+	encode gzip
+
+	# En-têtes de sécurité
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# WebSocket temps réel -> backend
+	@ws path /ws
+	reverse_proxy @ws backend:4000
+
+	# API + sondes + métriques -> backend
+	@api path /api/* /healthz /readyz /metrics
+	reverse_proxy @api backend:4000
+
+	# Tout le reste -> frontend (SPA)
+	reverse_proxy frontend:80
+}

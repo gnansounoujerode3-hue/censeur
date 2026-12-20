@@ -1,6 +1,6 @@
 # Captures d'écran — LycéoSmart
 
-Prises le 24/09/2026 (application lancée avec les données de démonstration).
+Prises le 24/09/2026 sur une version antérieure avec les données de démonstration. Elles sont conservées comme archives visuelles et ne reflètent pas encore la surveillance RTSP TP-Link ni l’écran d’enrôlement RFID simplifié.
 
 ## 01_login
 ![01_login.png](01_login.png)
@@ -79,4 +79,3 @@ Prises le 24/09/2026 (application lancée avec les données de démonstration).
 
 ## 26_parent_securite
 ![26_parent_securite.png](26_parent_securite.png)
-
