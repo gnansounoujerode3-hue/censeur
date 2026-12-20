@@ -25,6 +25,13 @@ test("GET /api/health répond ok", async () => {
   assert.deepEqual(res.body, { ok: true });
 });
 
+test("CORS autorise l'origine HTTPS de l'aperçu Arena sur le port 4000", async () => {
+  const origin = "https://4000-sandbox-123abc.e2b.app";
+  const res = await request(app).get("/api/health").set("Origin", origin);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers["access-control-allow-origin"], origin);
+});
+
 test("login valide renvoie un accessToken + cookie refresh", async () => {
   const r = await login(request, app, "censeur@test.bj", "Censeur@1");
   assert.equal(r.status, 200);

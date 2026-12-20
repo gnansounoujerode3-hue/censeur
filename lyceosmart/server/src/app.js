@@ -28,11 +28,14 @@ export function createApp() {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  // Arena relaie l'aperçu de l'application sur https://4000-{sandboxId}.e2b.app.
+  // On autorise seulement ce port et ce domaine, sans ouvrir CORS à toutes les origines.
+  const arenaPreviewOrigin = /^https:\/\/4000-[a-z0-9-]+\.e2b\.app$/i;
   app.use(
     cors({
       origin(origin, cb) {
-        // Pas d'origine (curl, same-origin) ou origine autorisée -> OK.
-        if (!origin || allowed.includes(origin) || allowed.includes("*")) return cb(null, true);
+        // Pas d'origine (curl, same-origin), origine configurée ou aperçu Arena -> OK.
+        if (!origin || allowed.includes(origin) || allowed.includes("*") || arenaPreviewOrigin.test(origin)) return cb(null, true);
         cb(new Error("Origine non autorisée par CORS."));
       },
       credentials: true,
